@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador · Totem de Saúde UDESC — Infraestrutura IoMT de Borda</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0A1526;--bg2:#0E1C33;--surface:#13253F;--surface2:#1A3050;--line:rgba(148,178,214,.16);
+  --text:#EAF2FB;--muted:#9FB3CE;--accent:#2DD4BF;--accent2:#5EA2F7;--warn:#F5B14C;--danger:#F87171;
+  --accent-soft:rgba(45,212,191,.12);--accent2-soft:rgba(94,162,247,.12);
+  --fh:'Space Grotesk',Inter,sans-serif;--fb:Inter,sans-serif;--fm:'JetBrains Mono',monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#05090F;color:var(--text);font-family:var(--fb);font-size:14px;line-height:1.5}
+.wrap{max-width:1440px;margin:0 auto;padding:14px clamp(10px,2vw,26px) 30px}
+.topbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 18px;background:linear-gradient(120deg,var(--bg2),var(--bg));border:1px solid var(--line);border-radius:16px}
+.brand h1{font-family:var(--fh);font-size:clamp(17px,2.2vw,22px);letter-spacing:-.02em}
+.brand h1 em{font-style:normal;color:var(--accent)}
+.brand p{color:var(--muted);font-size:12px;margin-top:2px}
+.badges{display:flex;flex-wrap:wrap;gap:8px}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-family:var(--fm);font-size:11px;font-weight:600;letter-spacing:.04em}
+.badge .dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:0 0 auto}
+.badge.ok .dot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.badge.warn .dot{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.badge.off .dot{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.badge.info .dot{background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+/* controls */
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:12px;padding:12px 14px;background:var(--bg2);border:1px solid var(--line);border-radius:14px}
+.cg{display:flex;flex-direction:column;gap:6px}
+.cg>span{font-family:var(--fm);font-size:10px;font-weight:600;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.crow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--text);font-family:var(--fb);font-weight:600;font-size:12.5px;padding:8px 13px;border-radius:10px;transition:.15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.acc{background:var(--accent-soft);border-color:rgba(45,212,191,.45);color:var(--accent)}
+.btn.acc:hover{background:rgba(45,212,191,.2)}
+.btn.dgr{background:rgba(248,113,113,.1);border-color:rgba(248,113,113,.4);color:var(--danger)}
+.btn.dgr:hover{background:rgba(248,113,113,.18)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--muted);user-select:none}
+.sw input{display:none}
+.sw .tr{width:36px;height:20px;border-radius:999px;background:var(--surface2);border:1px solid var(--line);position:relative;transition:.15s;flex:0 0 auto}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:.15s}
+.sw input:checked+.tr{background:var(--accent-soft);border-color:var(--accent)}
+.sw input:checked+.tr::after{left:18px;background:var(--accent)}
+.sw input:checked~.swl{color:var(--accent)}
+select{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:10px;font-family:var(--fm);font-size:12px;padding:8px 10px;cursor:pointer}
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(300px,1fr) minmax(340px,1.25fr) minmax(360px,1.35fr);gap:14px;margin-top:14px;align-items:start}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.panel h3{font-family:var(--fh);font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.panel h3 .material-ico{width:9px;height:9px;border-radius:2px;background:var(--accent);display:inline-block}
+/* pipeline */
+.pnode{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pnode .ph{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.pnode .pt{font-family:var(--fm);font-size:11px;font-weight:700;letter-spacing:.1em;color:var(--accent)}
+.pnode .ps{font-family:var(--fm);font-size:10.5px;color:var(--muted)}
+.pnode.mod.on{border-color:rgba(45,212,191,.4);box-shadow:0 0 14px rgba(45,212,191,.08) inset}
+.pnode.gw{border-color:rgba(94,162,247,.4)}
+.pnode.gw .pt{color:var(--accent2)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-family:var(--fm);font-size:11px}
+.kv b{color:var(--muted);font-weight:500}
+.kv span{color:var(--text);text-align:right;word-break:break-all}
+.conn{width:3px;height:20px;margin-left:26px;border-radius:2px;background:repeating-linear-gradient(180deg,var(--accent) 0 5px,transparent 5px 9px);animation:flow 1s linear infinite}
+.conn.net{background:repeating-linear-gradient(180deg,var(--accent2) 0 5px,transparent 5px 9px)}
+.conn.cut{background:repeating-linear-gradient(180deg,var(--danger) 0 5px,transparent 5px 9px);animation-play-state:paused;opacity:.75}
+@keyframes flow{from{background-position:0 0}to{background-position:0 9px}}
+.mrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.mini{font-family:var(--fm);font-size:10px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:rgba(10,21,38,.5)}
+/* chips of state */
+.st{display:inline-flex;align-items:center;gap:5px;font-family:var(--fm);font-size:10.5px;font-weight:600;padding:3px 9px;border-radius:999px;border:1px solid}
+.st-ok{color:var(--accent);border-color:rgba(45,212,191,.45);background:var(--accent-soft)}
+.st-info{color:var(--accent2);border-color:rgba(94,162,247,.45);background:var(--accent2-soft)}
+.st-warn{color:var(--warn);border-color:rgba(245,177,76,.45);background:rgba(245,177,76,.1)}
+.st-rej{color:var(--danger);border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.1)}
+.st-mut{color:var(--muted);border-color:var(--line);background:rgba(148,178,214,.06)}
+/* vitals */
+.vgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.vcard{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.vcard .vl{font-family:var(--fm);font-size:9.5px;letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.vcard .vv{font-family:var(--fm);font-size:clamp(15px,1.6vw,19px);font-weight:700;margin-top:2px}
+.vcard .vv small{font-size:11px;color:var(--muted);font-weight:500}
+.vcard .vv.acc{color:var(--accent)}
+.chartbox{background:#0B1830;border:1px solid var(--line);border-radius:12px;padding:8px 10px 6px;position:relative}
+.chartbox .ch{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.chartbox .ct{font-family:var(--fm);font-size:10.5px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+.chartbox canvas{display:block;width:100%;height:74px}
+.chartbox.dim canvas{opacity:.28;filter:grayscale(.7)}
+.chartbox .ovl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-family:var(--fm);font-size:11px;color:var(--warn);padding:0 14px}
+/* bia */
+.biawrap{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch}
+#coleCv{flex:1 1 210px;min-width:200px;height:196px}
+.biaside{flex:1 1 170px;min-width:160px;display:flex;flex-direction:column;gap:6px}
+.biat{width:100%;border-collapse:collapse;font-family:var(--fm);font-size:10.5px}
+.biat th{color:var(--muted);font-weight:500;text-align:right;border-bottom:1px solid var(--line);padding:2px 4px}
+.biat td{text-align:right;padding:2px 4px;border-bottom:1px dashed rgba(148,178,214,.1)}
+/* gateway */
+.gstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.gs{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.gs .l{font-family:var(--fm);font-size:9.5px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.gs .v{font-family:var(--fm);font-size:15px;font-weight:700;margin-top:1px}
+.bar{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--line);overflow:hidden;margin-top:5px}
+.bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:.4s}
+#queueList{display:flex;flex-direction:column;gap:5px;max-height:238px;overflow-y:auto;scrollbar-width:thin}
+.qrow{display:grid;grid-template-columns:74px 1fr 54px 74px;gap:8px;align-items:center;background:var(--surface2);border:1px solid var(--line);border-radius:9px;padding:5px 9px;font-family:var(--fm);font-size:10.5px}
+.qrow .qid{color:var(--accent);font-weight:600}
+.qrow .qm{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* console */
+.console{background:#07101F;border:1px solid var(--line);border-radius:12px;padding:10px;height:220px;overflow-y:auto;font-family:var(--fm);font-size:10.5px;line-height:1.65;scrollbar-width:thin}
+.ll{white-space:pre-wrap;word-break:break-word;color:var(--muted)}
+.ll .lt{color:#5B7191}
+.ll .lp{color:var(--accent2)}
+.ll.ok{color:var(--accent)}
+.ll.warn{color:var(--warn)}
+.ll.err{color:var(--danger)}
+/* fhir */
+#fhirView{background:#07101F;border:1px solid var(--line);border-radius:12px;padding:10px;height:210px;overflow:auto;font-family:var(--fm);font-size:10.5px;line-height:1.6;white-space:pre;color:#C7D6EA}
+#fhirView .k{color:var(--accent2)}
+#fhirView .s{color:var(--warn)}
+/* toast */
+#toast{position:fixed;right:18px;bottom:18px;max-width:360px;background:var(--surface2);border:1px solid rgba(45,212,191,.5);border-radius:12px;padding:12px 16px;font-size:12.5px;box-shadow:0 8px 30px rgba(0,0,0,.5);opacity:0;transform:translateY(12px);transition:.25s;pointer-events:none;z-index:50}
+#toast.show{opacity:1;transform:none}
+/* footer */
+footer{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px}
+.fbox{flex:1 1 300px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:11.5px;color:var(--muted)}
+.fbox b{color:var(--text);font-family:var(--fm);font-size:11px}
+.fbox .fm{font-family:var(--fm);color:var(--accent);font-size:11px}
+@media(max-width:1180px){.grid{grid-template-columns:1fr 1fr}.col:last-child{grid-column:1/-1}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.topbar{flex-direction:column;align-items:flex-start}.badges{width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="topbar">
+  <div class="brand">
+    <h1>Simulador · Totem de Saúde <em>UDESC</em> — Infraestrutura IoMT de Borda</h1>
+    <p>Arquitetura modular de aquisição, sincronização e integração HL7 FHIR R4 — demonstração interativa dos requisitos R01–R10</p>
+  </div>
+  <div class="badges">
+    <span class="badge info"><span class="dot"></span><span id="bClock">--:--:--</span> UTC</span>
+    <span class="badge" id="bSess"><span class="dot"></span>SESSÃO: <span id="bSessV">INATIVA</span></span>
+    <span class="badge ok"><span class="dot"></span>GATEWAY: <span id="bGw">OPERACIONAL</span></span>
+    <span class="badge ok" id="bNet"><span class="dot"></span>INTERNET: <span id="bNetV">ONLINE</span></span>
+    <span class="badge warn"><span class="dot"></span>FILA: <span id="bFila">0</span></span>
+  </div>
+</header>
+
+<section class="controls">
+  <div class="cg"><span>Sessão (Encounter)</span>
+    <div class="crow">
+      <button class="btn acc" id="btnSession">▶ Iniciar sessão</button>
+      <button class="btn" id="btnPA" disabled>Ciclo de PA</button>
+    </div>
+  </div>
+  <div class="cg"><span>Conectividade / integridade</span>
+    <div class="crow">
+      <label class="sw"><input type="checkbox" id="tglNet" checked><span class="tr"></span><span class="swl">Internet</span></label>
+      <button class="btn" id="btnLoss">Perder pacote</button>
+      <button class="btn" id="btnDup">Injetar duplicata</button>
+    </div>
+  </div>
+  <div class="cg"><span>Qualidade da aquisição</span>
+    <div class="crow"><label class="sw"><input type="checkbox" id="tglArt"><span class="tr"></span><span class="swl">Artefato de movimento (PPG)</span></label></div>
+  </div>
+  <div class="cg"><span>Módulos (R07 · substituição)</span>
+    <div class="crow">
+      <label class="sw"><input type="checkbox" id="tglECG"><span class="tr"></span><span class="swl">ECG*</span></label>
+      <label class="sw"><input type="checkbox" id="tglPCG"><span class="tr"></span><span class="swl">PCG*</span></label>
+      <label class="sw"><input type="checkbox" id="tglWear"><span class="tr"></span><span class="swl">Wearables</span></label>
+    </div>
+  </div>
+  <div class="cg"><span>Tempo (R03)</span>
+    <div class="crow">
+      <button class="btn" id="btnSync">Ressincronizar relógios</button>
+      <label class="sw"><input type="checkbox" id="tglFast"><span class="tr"></span><span class="swl">Deriva ×60 (demo)</span></label>
+    </div>
+  </div>
+  <div class="cg"><span>Bioimpedância (R–X)</span>
+    <div class="crow">
+      <button class="btn" id="btnBIA">Medição BIA</button>
+      <select id="alphaSel" title="α do modelo de Cole">
+        <option value="0.6">α = 0,6</option>
+        <option value="0.8" selected>α = 0,8</option>
+        <option value="1">α = 1,0</option>
+      </select>
+    </div>
+  </div>
+  <div class="cg"><span>Interoperabilidade (R06)</span>
+    <div class="crow">
+      <button class="btn" id="btnSpO2" disabled>Gerar Observation SpO₂</button>
+      <button class="btn dgr" id="btnInvalid">Injetar recurso inválido</button>
+    </div>
+  </div>
+</section>
+
+<main class="grid">
+
+  <!-- ============ COLUNA 1 · PIPELINE ============ -->
+  <section class="col">
+    <div class="panel">
+      <h3><span class="material-ico"></span>Pipeline de aquisição — 5 níveis</h3>
+
+      <div class="pnode" id="ndPac">
+        <div class="ph"><span class="pt">PACIENTE / SESSÃO</span><span class="st st-mut" id="stSess">inativa</span></div>
+        <div class="kv">
+          <b>Patient</b><span id="kvPat">—</span>
+          <b>Encounter</b><span id="kvEnc">—</span>
+          <b>Duração</b><span id="kvDur">00:00</span>
+          <b>Firmware</b><span id="kvFw">—</span>
+        </div>
+      </div>
+      <div class="conn"></div>
+
+      <div class="pnode">
+        <div class="ph"><span class="pt">NÍVEL 1 · INSTRUMENTAÇÃO</span></div>
+        <div class="mrow">
+          <span class="mini">PPG MAX30102*</span><span class="mini">DS18B20*</span><span class="mini">PA oscilométrica</span>
+          <span class="mini">Célula de carga</span><span class="mini">AFE BIA</span><span class="mini">Smartwatch BLE</span>
+        </div>
+        <div class="mrow"><span class="mini" style="color:var(--warn);border-color:rgba(245,177,76,.4)">* experimentais — não são instrumentos clínicos validados</span></div>
+      </div>
+      <div class="conn"></div>
+
+      <div class="pnode mod" id="ndE1">
+        <div class="ph"><span class="pt">ESP32 #1 · SINAIS VITAIS</span><span class="ps" id="psE1">idle</span></div>
+        <div class="mrow"><span class="mini">I²C · 1-Wire</span><span class="mini" id="mrE1">0 B/s</span><span class="mini" id="qE1">qualidade —</span></div>
+      </div>
+      <div class="pnode mod" id="ndE2" style="margin-top:8px">
+        <div class="ph"><span class="pt">ESP32 #2 · BIA + ANTROPOMETRIA</span><span class="ps" id="psE2">idle</span></div>
+        <div class="mrow"><span class="mini">AFE tetrapolar</span><span class="mini">carga: 80 B/s</span><span class="mini" id="mrE2">sem evento</span></div>
+      </div>
+      <div class="pnode mod" id="ndE3" style="margin-top:8px">
+        <div class="ph"><span class="pt">ESP32 #3 · WEARABLES (BLE GATT)</span><span class="ps" id="psE3">desligado</span></div>
+        <div class="mrow"><span class="mini">eventos episódicos</span><span class="mini" id="mrE3">sem importação</span></div>
+      </div>
+      <div class="conn"></div>
+
+      <div class="pnode gw" id="ndGW">
+        <div class="ph"><span class="pt">NÍVEL 3 · GATEWAY DE BORDA</span><span class="ps">RPi 5 · 16 GB · SSD</span></div>
+        <div class="mrow">
+          <span class="mini">broker MQTT local</span><span class="mini">validação de esquemas</span><span class="mini">banco de metadados</span>
+          <span class="mini">fila idempotente</span><span class="mini">serviço FHIR</span>
+        </div>
+      </div>
+      <div class="conn net cut" id="cnNet"></div>
+
+      <div class="pnode" id="ndCloud">
+        <div class="ph"><span class="pt">NÍVEL 4–5 · NUVEM / SISTEMA CLÍNICO</span><span class="st st-mut" id="stCloud">aguardando</span></div>
+        <div class="kv">
+          <b>Observations confirmadas</b><span id="kvObs">0</span>
+          <b>Última integração</b><span id="kvLast">—</span>
+          <b>Receptor</b><span>prontuário FHIR R4 (perfis avaliados à parte)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Tráfego atual × Tabela 1</h3>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;font-family:var(--fm);font-size:12px">
+        <span id="trafficNow">0 B/s</span>
+        <span style="color:var(--muted)">referência: <b style="color:var(--accent)">17.538 B/s</b> (todos os fluxos)</span>
+      </div>
+      <div class="bar" style="height:10px;margin-top:6px"><i id="trafficBar"></i></div>
+      <div class="mrow" style="margin-top:8px">
+        <span class="mini">PPG 400</span><span class="mini">Resp 50</span><span class="mini">Temp 8</span><span class="mini">Peso 80</span>
+        <span class="mini" id="miniECG">ECG 1.000*</span><span class="mini" id="miniPCG">PCG 16.000*</span>
+        <span class="mini" style="color:var(--warn);border-color:rgba(245,177,76,.4)">*fluxos futuros</span>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px" id="pcgNote">Com ECG e PCG ativos, o fonocardiograma responde por ≈ <b style="color:var(--warn)">91,2%</b> do volume bruto — por isso, filas independentes e armazenamento em blocos.</p>
+    </div>
+  </section>
+  <!-- ============ COLUNA 2 · SINAIS E BIA ============ -->
+  <section class="col">
+    <div class="panel">
+      <h3><span class="material-ico"></span>Sinais vitais — valores correntes <span class="st st-warn" style="margin-left:auto">simulados · não clínicos</span></h3>
+      <div class="vgrid">
+        <div class="vcard"><div class="vl">SpO₂ (PPG)</div><div class="vv acc" id="vSpO2">— <small>%</small></div></div>
+        <div class="vcard"><div class="vl">Pulso</div><div class="vv acc" id="vHr">— <small>bpm</small></div></div>
+        <div class="vcard"><div class="vl">Respiração</div><div class="vv" id="vRr">— <small>irpm</small></div></div>
+        <div class="vcard"><div class="vl">Temperatura</div><div class="vv" id="vTemp">— <small>°C</small></div></div>
+        <div class="vcard"><div class="vl">Pressão arterial</div><div class="vv" id="vPa">—/— <small>mmHg</small></div></div>
+        <div class="vcard"><div class="vl">Peso · IMC</div><div class="vv" id="vPeso">— <small>kg</small></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Formas de onda preservadas (R02)</h3>
+      <div class="chartbox" id="cbPpg">
+        <div class="ch"><span class="ct">PPG · 100 Hz · 2 canais · forma de onda original armazenada</span><span class="st st-ok" id="qPpg">qualidade 97%</span></div>
+        <canvas id="cvPpg"></canvas>
+      </div>
+      <div class="chartbox dim" id="cbEcg" style="margin-top:8px">
+        <div class="ch"><span class="ct">ECG · 500 Hz · derivação única</span><span class="st st-mut" id="stEcg">módulo futuro</span></div>
+        <canvas id="cvEcg"></canvas>
+        <div class="ovl" id="ovEcg" style="display:flex">módulo dedicado desativado — inclusão sem alterar a cadeia (R07)</div>
+      </div>
+      <div class="chartbox" id="cbResp" style="margin-top:8px">
+        <div class="ch"><span class="ct">Respiração · 25 Hz</span><span class="st st-info">banda 0,1–0,5 Hz</span></div>
+        <canvas id="cvResp"></canvas>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px">Cada bloco conserva: <b style="color:var(--text)">id único · sessão pseudonimizada · dispositivo · canal · sequência · instante · intervalo nominal · contagem · unidade · versão de firmware · qualidade</b> — permitindo reprocessar a aquisição sem repetir o exame.</p>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Bioimpedância — espectro R–X (modelo de Cole)</h3>
+      <div class="biawrap">
+        <canvas id="coleCv"></canvas>
+        <div class="biaside">
+          <div class="kv">
+            <b>Estado</b><span id="biaState">aguardando</span>
+            <b>R₀</b><span>620 Ω</span>
+            <b>R∞</b><span>260 Ω</span>
+            <b>α</b><span id="biaAlpha">0,8</span>
+            <b>f pico</b><span>≈ 40 kHz</span>
+          </div>
+          <table class="biat" id="biaTab">
+            <tr><th>f (kHz)</th><th>R (Ω)</th><th>X (Ω)</th></tr>
+            <tr><td colspan="3" style="color:var(--muted)">execute “Medição BIA”</td></tr>
+          </table>
+          <span class="mini" style="color:var(--warn);border-color:rgba(245,177,76,.4)">validação inicial apenas com cargas equivalentes — nenhum valor de aplicação em pessoas</span>
+        </div>
+      </div>
+    </div>
+  </section>
+  <!-- ============ COLUNA 3 · GATEWAY / FILA / FHIR ============ -->
+  <section class="col">
+    <div class="panel">
+      <h3><span class="material-ico"></span>Gateway de borda — estado interno</h3>
+      <div class="gstats">
+        <div class="gs"><div class="l">Blocos totais</div><div class="v" id="gTot">0</div></div>
+        <div class="gs"><div class="l">Pendentes</div><div class="v" id="gPend" style="color:var(--warn)">0</div></div>
+        <div class="gs"><div class="l">Confirmados</div><div class="v" id="gConf" style="color:var(--accent)">0</div></div>
+        <div class="gs"><div class="l">Duplicatas descart.</div><div class="v" id="gDup" style="color:var(--accent2)">0</div></div>
+        <div class="gs"><div class="l">Lacunas (R02)</div><div class="v" id="gGap" style="color:var(--danger)">0</div></div>
+        <div class="gs"><div class="l">Rejeitados (R06)</div><div class="v" id="gRej" style="color:var(--danger)">0</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-family:var(--fm);font-size:11px"><span style="color:var(--muted)">BUFFER LOCAL (C = B × T × k, k = 1,5)</span><span id="gBuf">0,00 MB</span></div>
+      <div class="bar"><i id="gBufBar"></i></div>
+      <div class="gstats" style="margin-top:10px;margin-bottom:0">
+        <div class="gs"><div class="l">Deriva do relógio</div><div class="v" id="gDrift">0,000 <small style="font-size:10px">ms</small></div></div>
+        <div class="gs"><div class="l">Latência persist. P50</div><div class="v" id="gP50">— <small style="font-size:10px">ms</small></div></div>
+        <div class="gs"><div class="l">P95</div><div class="v" id="gP95">— <small style="font-size:10px">ms</small></div></div>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px">Meta de projeto: P95 &lt; 500 ms para persistência local · hipótese de deriva 20 ppm ≈ <b style="color:var(--warn)">1,2 ms / 60 s</b> — ressincronização periódica com incerteza declarada (R03).</p>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Fila de sincronização <span style="margin-left:auto;font-family:var(--fm);font-size:10px;font-weight:500">pendente → enviado → confirmado</span></h3>
+      <div id="queueList"><div class="qrow" style="grid-template-columns:1fr"><span class="qm">aguardando início da sessão…</span></div></div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Console MQTT (tópicos versionados)</h3>
+      <div class="console" id="mqttLog"></div>
+    </div>
+
+    <div class="panel">
+      <h3><span class="material-ico"></span>Transformação FHIR R4 <span class="st st-mut" id="fhirState" style="margin-left:auto">sem recurso</span></h3>
+      <pre id="fhirView">Os recursos clínicos gerados a partir dos blocos aprovados aparecem aqui — Patient + Encounter + Device + Observation com LOINC e unidades UCUM.</pre>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="fbox"><b>DIMENSIONAMENTO</b><br>
+    <span class="fm">Bᵢ = fᵢ × cᵢ × bᵢ</span> · total bruto 17.538 B/s ≈ 140.304 bits/s ≈ <span class="fm">63,14 MB/h</span> · 8 h ≈ 505,09 MB (757,64 MB com k = 1,5) · buffer p/ 2 h ≈ 189,41 MB. Vídeo, áudio de teleconsulta, índices e backups não incluídos.</div>
+  <div class="fbox"><b>SEGURANÇA E GOVERNANÇA</b><br>
+    Identificadores pessoais nunca em tópicos MQTT · autorização por identidade do dispositivo · LGPD (Lei 13.709/2018): base legal, minimização, controle de acesso · ISO 14971 e IEC 60601-1 condicionam qualquer aplicação em pessoas · acessibilidade conforme NBR 9050.</div>
+  <div class="fbox"><b>AVISO</b><br>
+    Simulador didático baseado no artigo de Viegas &amp; Bertemes Filho (UDESC, 2026). Nenhum valor exibido constitui medida clínica; MAX30102 e DS18B20 não são instrumentos validados; ECG e PCG são módulos futuros; não há ensaios físicos nesta etapa.</div>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pad=n=>String(n).padStart(2,'0');
+const hex4=()=>Math.random().toString(16).slice(2,6).toUpperCase();
+const fmt=(n,d=0)=>n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+function ts(){const d=new Date();return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}.${String(d.getUTCMilliseconds()).padStart(3,'0')}`;}
+
+/* ================= ESTADO ================= */
+const S={
+  session:null,timers:[],
+  net:true,art:false,ecg:false,pcg:false,wear:false,fast:false,
+  alpha:0.8,biaBusy:false,paBusy:false,driftUs:0,
+  seq:{e1:0,e2:0,e3:0,ecg:0,pcg:0},lossArmed:{e1:false,ecg:false,pcg:false},
+  blocks:[],cnt:{tot:0,pend:0,sent:0,conf:0,rej:0,dup:0,gap:0},
+  bytes:0,fhir:[],obsConf:0,lat:[],
+  vit:{spo2:98,hr:78,temp:36.5,sys:0,dia:0,rr:16,peso:70.2,alt:1.75},
+  bia:{state:'aguardando',tab:null},pa:{p:0},
+};
+const RATE={ppg:400,resp:50,temp:8,peso:80,ecg:1000,pcg:16000};
+
+/* ================= LOG / TOAST ================= */
+function log(topic,msg,cls=''){
+  const el=document.createElement('div');
+  el.className='ll '+cls;
+  el.innerHTML=`<span class="lt">${ts()}</span>  <span class="lp">${topic}</span>  ${msg}`;
+  const c=$('mqttLog');c.prepend(el);
+  while(c.children.length>250)c.lastChild.remove();
+}
+let toastT=null;
+function toast(msg){
+  const t=$('toast');t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),4500);
+}
+
+/* ================= BLOCOS / FILA ================= */
+function makeBlock(mod,label,bytes,extra){
+  if(!S.session)return null;
+  let seq=++S.seq[mod];
+  if(S.lossArmed[mod]){
+    S.lossArmed[mod]=false;
+    S.cnt.gap++;
+    log(`totem/totem01/${mod}/samples`,`⚠ lacuna: esperava seq ${seq-1}, recebeu ${seq} — perda declarada no registro, nunca ocultada (R02)`,'warn');
+    seq=++S.seq[mod];
+  }
+  const b={id:'blk-'+hex4().toLowerCase(),mod,label,seq,bytes,state:'pendente',q:extra&&extra.q||'válida'};
+  S.blocks.unshift(b);if(S.blocks.length>60)S.blocks.pop();
+  S.cnt.tot++;S.cnt.pend++;S.bytes+=bytes;
+  const t0=performance.now();
+  setTimeout(()=>{S.lat.push(performance.now()-t0);if(S.lat.length>150)S.lat.shift();renderKpis();},10+rnd(0,12));
+  if(S.net){
+    setTimeout(()=>{if(b.state!=='pendente')return;
+      b.state='enviado';S.cnt.pend--;S.cnt.sent++;renderQueue();
+      setTimeout(()=>{if(b.state!=='enviado')return;
+        if(Math.random()<0.95){b.state='confirmado';S.cnt.sent--;S.cnt.conf++;S.bytes=Math.max(0,S.bytes-b.bytes);}
+        else{b.state='rejeitado';S.cnt.sent--;S.cnt.rej++;}
+        renderQueue();renderKpis();
+      },rnd(300,900));
+    },rnd(120,400));
+  }
+  renderQueue();renderKpis();
+  return b;
+}
+function renderQueue(){
+  const el=$('queueList');
+  if(!S.blocks.length){el.innerHTML='<div class="qrow" style="grid-template-columns:1fr"><span class="qm">aguardando início da sessão…</span></div>';return;}
+  const stOf=s=>({pendente:'st-warn',enviado:'st-info',confirmado:'st-ok',rejeitado:'st-rej'})[s];
+  el.innerHTML=S.blocks.slice(0,9).map(b=>`
+    <div class="qrow"><span class="qid">${b.id}</span><span class="qm">${b.mod} · seq ${b.seq} · ${b.label}${b.q!=='válida'?' · ⚠ '+b.q:''}</span><span>${fmt(b.bytes)} B</span><span class="st ${stOf(b.state)}">${b.state}</span></div>`).join('');
+}
+function renderKpis(){
+  $('bFila').textContent=S.cnt.pend;
+  $('gTot').textContent=S.cnt.tot;$('gPend').textContent=S.cnt.pend;
+  $('gConf').textContent=S.cnt.conf;$('gDup').textContent=S.cnt.dup;
+  $('gGap').textContent=S.cnt.gap;$('gRej').textContent=S.cnt.rej;
+  const mb=S.bytes*1.5/1e6;
+  $('gBuf').textContent=fmt(mb,2)+' MB';
+  $('gBufBar').style.width=Math.min(100,mb/189.41*100)+'%';
+  const l=[...S.lat].sort((a,b)=>a-b);const p=q=>l.length?l[Math.min(l.length-1,Math.floor(q*l.length))]:null;
+  $('gP50').innerHTML=(l.length?fmt(p(.5),1):'—')+' <small style="font-size:10px">ms</small>';
+  $('gP95').innerHTML=(l.length?fmt(p(.95),1):'—')+' <small style="font-size:10px">ms</small>';
+  const rate=activeRate();
+  $('trafficNow').textContent=(S.session?fmt(rate):'0')+' B/s';
+  $('trafficBar').style.width=(rate/17538*100)+'%';
+  $('gDrift').innerHTML=fmt(S.driftUs/1000,3)+' <small style="font-size:10px">ms</small>';
+}
+function activeRate(){
+  if(!S.session)return 0;
+  let r=RATE.ppg+RATE.resp+RATE.temp+RATE.peso;
+  if(S.ecg)r+=RATE.ecg;if(S.pcg)r+=RATE.pcg;
+  return r;
+}
+/* ================= CONECTIVIDADE (R04/R05) ================= */
+$('tglNet').onchange=e=>{
+  const on=e.target.checked;S.net=on;
+  $('cnNet').classList.toggle('cut',!on);
+  $('bNet').className='badge '+(on?'ok':'off');$('bNetV').textContent=on?'ONLINE':'OFFLINE';
+  $('stCloud').textContent=on?(S.session?'conectado':'aguardando'):'inalcançável';
+  $('stCloud').className='st '+(on?'st-ok':'st-rej');
+  if(!on){
+    log('gateway/edge','internet indisponível — aquisição LOCAL PROSSEGUE; gravação primária antes da transmissão; teleconsulta síncrona não é oferecida (R04)','warn');
+    toast('Internet desligada — os blocos continuam sendo persistidos no gateway. Ligue novamente para reconciliar.');
+  }else netRestore();
+};
+function netRestore(){
+  const pend=S.blocks.filter(b=>b.state==='pendente');
+  const fpend=S.fhir.filter(r=>r._state==='pendente');
+  log('gateway/edge',`reconexão detectada — reconciliação da fila persistente: ${pend.length} blocos + ${fpend.length} recursos (R04)`,'ok');
+  pend.forEach((b,i)=>setTimeout(()=>{if(b.state!=='pendente')return;
+    b.state='enviado';S.cnt.pend--;S.cnt.sent++;renderQueue();
+    setTimeout(()=>{if(b.state!=='enviado')return;b.state='confirmado';S.cnt.sent--;S.cnt.conf++;S.bytes=Math.max(0,S.bytes-b.bytes);renderQueue();renderKpis();},rnd(150,600));
+  },250+i*160));
+  fpend.forEach((r,i)=>setTimeout(()=>{if(r._state!=='pendente')return;r._state='confirmado';S.obsConf++;updateObs();renderFhir();},400+i*200));
+  setTimeout(()=>{toast(`Reconciliação concluída: ${pend.length} blocos confirmados · ${S.cnt.dup} duplicatas descartadas · 0 perdas clínicas`);
+    log('gateway/edge',`reconciliação concluída: ${pend.length} blocos únicos recuperados · deduplicação por identificador verificada`,'ok');},900+pend.length*160);
+}
+$('btnLoss').onclick=()=>{
+  if(!S.session)return toast('Inicie uma sessão primeiro.');
+  S.lossArmed.e1=true;
+  log('totem/totem01/esp32_1/samples','falha de enlace simulada — o próximo bloco NÃO será transmitido; a lacuna será declarada pelo número de sequência','warn');
+  toast('Perda planejada: o próximo bloco do ESP32 #1 não chegará — observe o contador LACUNAS.');
+};
+$('btnDup').onclick=()=>{
+  const b=S.blocks.find(x=>x.state!=='rejeitado');
+  if(!b)return toast('Inicie uma sessão e aguarde blocos.');
+  S.cnt.dup++;
+  log(`totem/totem01/${b.mod}/samples`,`retransmissão recebida: bloco ${b.id} seq ${b.seq} já persistido — DESCARTADA por idempotência; nenhuma duplicata clínica criada (R05)`,'warn');
+  toast('Duplicata injetada e descartada pelo gateway (identificador idempotente).');
+  renderKpis();
+};
+
+/* ================= SESSÃO (R01/R07/R09) ================= */
+$('btnSession').onclick=startSession;
+function startSession(){
+  if(S.session){endSession();return;}
+  const s={id:'SES-'+hex4(),pat:'pat-'+hex4().toLowerCase(),enc:'enc-'+hex4().toLowerCase(),fw:'fw 1.4.2',start:Date.now()};
+  S.session=s;
+  $('btnSession').textContent='■ Encerrar sessão';
+  $('btnPA').disabled=false;$('btnSpO2').disabled=false;
+  $('bSess').className='badge ok';$('bSessV').textContent='ATIVA';
+  $('stSess').textContent='ativa';$('stSess').className='st st-ok';
+  $('stCloud').textContent=S.net?'conectado':'inalcançável';$('stCloud').className='st '+(S.net?'st-ok':'st-rej');
+  $('kvPat').textContent=s.pat;$('kvEnc').textContent=s.enc;$('kvFw').textContent=s.fw;
+  ['ndE1'].forEach(i=>$(i).classList.add('on'));
+  if(S.ecg)$('ndE1').classList.add('on');
+  if(S.wear)$('ndE3').classList.add('on');
+  log('totem/totem01/status',`sessão ${s.id} iniciada — Patient ${s.pat} · Encounter ${s.enc}; cada bloco nasce associado à sessão e ao dispositivo (R01)`,'ok');
+  log('totem/totem01/status',`cadastro local de capacidades: esp32_1(vitais) · esp32_2(bia/peso)${S.ecg?' · ecg':''}${S.pcg?' · pcg':''}${S.wear?' · wearables':''} — contratos versionados (R07)`);
+  S.timers.push(setInterval(()=>{ // ESP32 #1 — 1 bloco/s agregando PPG+RESP+TEMP (458 B/s)
+    const q=S.art?'inconclusiva':'válida';
+    const b=makeBlock('e1',`PPG+RESP+TEMP · ${q}`,458,{q});
+    if(b&&Math.round(S.seq.e1)%2===1)log('totem/totem01/esp32_1/samples',`bloco seq ${b.seq} · 458 B · qualidade: ${q}${q!=='válida'?' — orientar repetição/assistência':''}`);
+  },1000));
+  S.timers.push(setInterval(()=>{ // ESP32 #2 — linha de peso durante pesagem
+    if(!S.biaBusy&&Math.random()<0.12)makeBlock('e2','peso · 20 Hz',80);
+  },1000));
+  S.timers.push(setInterval(()=>{if(S.ecg){const b=makeBlock('ecg','ECG · 250 amostras',500);if(b&&Math.random()<0.3)log('totem/totem01/ecg/samples',`bloco seq ${b.seq} · 500 B · filas independentes do PCG`);}},500));
+  S.timers.push(setInterval(()=>{if(S.pcg){makeBlock('pcg','PCG · 2.000 amostras',4000);}},250));
+  S.timers.push(setInterval(wearImport,6000));
+  S.timers.push(setInterval(()=>{S.driftUs+=20*(S.fast?60:1);renderKpis();},1000));
+  S.timers.push(setInterval(updateVitals,1000));
+  S.timers.push(setInterval(()=>{if(S.session){const d=Math.floor((Date.now()-S.session.start)/1000);$('kvDur').textContent=`${pad(Math.floor(d/60))}:${pad(d%60)}`;}},1000));
+  renderKpis();
+}
+function endSession(){
+  S.timers.forEach(clearInterval);S.timers=[];
+  const s=S.session;S.session=null;
+  $('btnSession').textContent='▶ Iniciar sessão';
+  $('btnPA').disabled=true;$('btnSpO2').disabled=true;
+  $('bSess').className='badge off';$('bSessV').textContent='INATIVA';
+  $('stSess').textContent='inativa';$('stSess').className='st st-mut';
+  $('stCloud').textContent=S.net?'aguardando':'inalcançável';$('stCloud').className='st '+(S.net?'st-mut':'st-rej');
+  $('ndE1').classList.remove('on');$('ndE3').classList.remove('on');
+  $('psE1').textContent='idle';$('psE3').textContent='desligado';
+  log('totem/totem01/status',`sessão ${s.id} encerrada — AuditEvent registrado; sessão e dados pessoais protegidos até reconciliação (R09)`,'warn');
+  toast('Sessão encerrada — AuditEvent registrado (R09).');
+}
+function wearImport(){
+  if(!S.session||!S.wear)return;
+  const hr=Math.round(rnd(66,86)),steps=Math.round(rnd(30,420));
+  if(Math.random()<0.25){
+    log('totem/totem01/esp32_3/status','BLE GATT: perfil de GLICOSE não autorizado pelo fabricante — importação recusada; compatibilidade verificada por modelo e documentação','warn');
+    $('mrE3').textContent='glicose: negado';
+  }else{
+    makeBlock('e3','wearable · FC+passos (origem externa)',24);
+    log('totem/totem01/esp32_3/status',`importado: FC ${hr} bpm · ${steps} passos — dado histórico de wearable, NÃO é medição simultânea do totem`);
+    $('mrE3').textContent=`FC ${hr} bpm · ${steps} passos`;
+  }
+}
+
+/* ================= QUALIDADE / VITAIS ================= */
+function updateVitals(){
+  const v=S.vit;
+  v.spo2=S.art?rnd(88,94):rnd(96,99);
+  v.hr=rnd(74,84);v.rr=rnd(14,18);v.temp=rnd(36.4,36.7);
+  $('vSpO2').innerHTML=fmt(v.spo2,0)+' <small>%</small>';
+  $('vHr').innerHTML=fmt(v.hr,0)+' <small>bpm</small>';
+  $('vRr').innerHTML=fmt(v.rr,0)+' <small>irpm</small>';
+  $('vTemp').innerHTML=fmt(v.temp,1)+' <small>°C</small>';
+  $('vPeso').innerHTML=fmt(v.peso,1)+' <small>kg · IMC '+fmt(v.peso/(v.alt*v.alt),1)+'</small>';
+  const q=S.art?Math.round(rnd(38,58)):Math.round(rnd(95,99));
+  $('qPpg').textContent='qualidade '+q+'%';
+  $('qPpg').className='st '+(q>=70?'st-ok':'st-warn');
+  $('qE1').textContent='qualidade '+q+'%';
+  if(S.session)$('psE1').textContent='amostrando · 458 B/s';
+}
+$('tglArt').onchange=e=>{S.art=e.target.checked;
+  log('totem/totem01/esp32_1/samples',S.art?'artefato de movimento injetado no PPG — forma de onda preservada com indicador de qualidade degradado; aquisição marcada como INCONCLUSIVA (não silenciada)':'artefato removido — aquisição volta a ser válida','warn');
+  $('cbPpg').classList.toggle('dim',false);
+  toast(S.art?'Artefato de movimento ativo: observe a onda PPG e o indicador de qualidade.':'Artefato removido.');
+};
+
+/* ================= PA OSCILOMÉTRICA ================= */
+$('btnPA').onclick=()=>{
+  if(!S.session||S.paBusy)return;
+  S.paBusy=true;const btn=$('btnPA');btn.disabled=true;btn.textContent='Medindo…';
+  log('totem/totem01/esp32_1/status','ciclo oscilométrico iniciado — manguito identificado por ciclo; algoritmo integra o instrumento');
+  let p=165;const iv=setInterval(()=>{
+    p-=rnd(8,12);S.pa.p=p;
+    $('vPa').innerHTML=`<span style="color:var(--warn)">${fmt(p,0)}</span> <small>mmHg · medindo</small>`;
+    if(p<=82){clearInterval(iv);
+      S.vit.sys=Math.round(rnd(116,128));S.vit.dia=Math.round(rnd(76,84));
+      $('vPa').innerHTML=`${S.vit.sys}/${S.vit.dia} <small>mmHg</small>`;
+      makeBlock('e1','ciclo PA completo',64);
+      log('totem/totem01/esp32_1/samples',`PA medida: ${S.vit.sys}/${S.vit.dia} mmHg — mapeada como PAINEL (não texto livre "120/80")`,'ok');
+      fhirPush(paPanel());
+      S.paBusy=false;btn.disabled=false;btn.textContent='Ciclo de PA';
+    }
+  },650);
+};
+
+/* ================= FHIR R4 (R06) ================= */
+function loinc(code,display){return{system:'http://loinc.org',code,display};}
+function paPanel(){const t=new Date().toISOString();
+  return{resourceType:'Observation',id:'obs-'+hex4().toLowerCase(),status:'preliminary',
+    category:[{coding:[{system:'http://terminology.hl7.org/CodeSystem/observation-category',code:'vital-signs'}]}],
+    code:{coding:[loinc('85354-9','Blood pressure panel with all optional children')]},
+    subject:{reference:'Patient/'+S.session.pat},encounter:{reference:'Encounter/'+S.session.enc},
+    device:{display:'ESP32 #1 · PA oscilométrica (ciclo '+S.seq.e1+')'},
+    effectiveDateTime:t,
+    component:[
+      {code:{coding:[loinc('8480-6','Systolic blood pressure')]},valueQuantity:{value:S.vit.sys,unit:'mmHg',system:'http://unitsofmeasure.org',code:'mm[Hg]'}},
+      {code:{coding:[loinc('8462-4','Diastolic blood pressure')]},valueQuantity:{value:S.vit.dia,unit:'mmHg',system:'http://unitsofmeasure.org',code:'mm[Hg]'}}]};}
+function spo2Obs(){return{resourceType:'Observation',id:'obs-'+hex4().toLowerCase(),status:'preliminary',
+    category:[{coding:[{system:'http://terminology.hl7.org/CodeSystem/observation-category',code:'vital-signs'}]}],
+    code:{coding:[loinc('59408-5','Oxygen saturation in Arterial blood by Pulse oximetry')]},
+    subject:{reference:'Patient/'+S.session.pat},encounter:{reference:'Encounter/'+S.session.enc},
+    device:{display:'ESP32 #1 · MAX30102 (experimental)'},
+    effectiveDateTime:new Date().toISOString(),
+    valueQuantity:{value:Math.round(S.vit.spo2),unit:'%',system:'http://unitsofmeasure.org',code:'%'}};}
+$('btnSpO2').onclick=()=>{if(!S.session)return toast('Inicie uma sessão primeiro.');
+  makeBlock('e1','SpO₂ derivada + metadados',40);
+  log('totem/totem01/esp32_1/samples','derivada SpO₂ acompanhada da forma de onda PPG original — estimativa separada do sinal bruto','ok');
+  fhirPush(spo2Obs());};
+$('btnInvalid').onclick=()=>{
+  const bad={resourceType:'Observation',id:'obs-'+hex4().toLowerCase(),code:{text:'Pressão arterial'},valueString:S.vit.sys+'/'+S.vit.dia+' (sem contexto)'};
+  bad._state='rejeitado';
+  bad._reason='valueString texto livre viola o perfil — exigido painel com componentes LOINC 8480-6/8462-4 e unidade UCUM mm[Hg]';
+  S.cnt.rej++;S.fhir.unshift(bad);if(S.fhir.length>6)S.fhir.pop();
+  log('gateway/fhir-validator','REJEITADO: '+bad._reason+' — JSON sintático válido não é concordância semântica (R06)','err');
+  renderFhir();renderKpis();
+};
+function fhirPush(res){
+  res._state=S.net?'enviado':'pendente';
+  S.fhir.unshift(res);if(S.fhir.length>6)S.fhir.pop();
+  $('fhirState').textContent=res._state==='pendente'?'pendente (fila idempotente)':res._state;
+  $('fhirState').className='st '+(res._state==='pendente'?'st-warn':'st-info');
+  renderFhir();
+  if(S.net)setTimeout(()=>{if(res._state!=='enviado')return;
+    res._state='confirmado';S.obsConf++;updateObs();renderFhir();
+  },rnd(600,1500));
+}
+function updateObs(){$('kvObs').textContent=S.obsConf;$('kvLast').textContent=ts();
+  if(S.net&&S.session){$('stCloud').textContent='conectado';$('stCloud').className='st st-ok';}}
+function renderFhir(){
+  const r=S.fhir[0];if(!r)return;
+  const clone={...r};const st=clone._state;const rs=clone._reason;delete clone._state;delete clone._reason;
+  let txt=JSON.stringify(clone,null,2).replace(/"([^"]+)":/g,'"<span class="k">$1</span>":');
+  txt+=`\n\n<span class="s">// estado: ${st.toUpperCase()}${rs?' — '+rs:''}</span>`;
+  $('fhirView').innerHTML=txt;
+  if(st==='confirmado'){$('fhirState').textContent='confirmado';$('fhirState').className='st st-ok';}
+  else if(st==='rejeitado'){$('fhirState').textContent='rejeitado';$('fhirState').className='st st-rej';}
+  else{$('fhirState').textContent=st==='pendente'?'pendente (fila idempotente)':'enviado';$('fhirState').className='st '+(st==='pendente'?'st-warn':'st-info');}
+}
+
+/* ================= MÓDULOS ECG/PCG/WEAR (R07) ================= */
+$('tglECG').onchange=e=>{S.ecg=e.target.checked;
+  $('cbEcg').classList.toggle('dim',!S.ecg);
+  $('ovEcg').style.display=S.ecg?'none':'flex';
+  $('stEcg').textContent=S.ecg?'ativo · 1.000 B/s':'módulo futuro';
+  $('stEcg').className='st '+(S.ecg?'st-ok':'st-mut');
+  $('miniECG').style.color=S.ecg?'var(--accent)':'';
+  $('ndE1').classList.toggle('on',S.ecg||!!S.session);
+  log('totem/totem01/status',S.ecg?'módulo ECG integrado à cadeia — capacidade registrada no cadastro local; nenhum serviço existente foi alterado (R07)':'módulo ECG removido — módulos são substituíveis sem redimensionar a plataforma (R07)');
+  renderKpis();};
+$('tglPCG').onchange=e=>{S.pcg=e.target.checked;
+  $('miniPCG').style.color=S.pcg?'var(--warn)':'';
+  log('totem/totem01/status',S.pcg?'módulo PCG ativo: 16.000 B/s — DOMINA o volume bruto; filas independentes evitam bloquear eventos episódicos (Tseng et al., 2023)':'módulo PCG desativado');
+  renderKpis();};
+$('tglWear').onchange=e=>{S.wear=e.target.checked;
+  $('psE3').textContent=S.wear?(S.session?'BLE conectado':'aguardando sessão'):'desligado';
+  $('ndE3').classList.toggle('on',S.wear&&!!S.session);
+  log('totem/totem01/esp32_3/status',S.wear?'varredura BLE GATT: serviços padronizados ou API oficial quando o fabricante restringe acesso':'integração de wearables desligada');};
+
+/* ================= TEMPO (R03) ================= */
+$('btnSync').onclick=()=>{
+  S.driftUs=0;
+  log('gateway/edge','relógios ressincronizados com UTC — incerteza da conversão declarada ±0,5 ms; NTP disciplina o gateway, não os microcontroladores (R03)','ok');
+  toast('Ressincronização executada — incerteza ±0,5 ms declarada no registro.');
+  renderKpis();};
+$('tglFast').onchange=e=>{S.fast=e.target.checked;
+  log('gateway/edge',S.fast?'modo demonstração: deriva acelerada ×60 (20 ppm reais ≈ 1,2 ms por minuto)':'deriva retornou à taxa real de 20 ppm');};
+
+/* ================= BIA — MODELO DE COLE ================= */
+const coleCv=$('coleCv'),coleCtx=coleCv.getContext('2d');
+function colePoint(fHz,alpha){
+  const R0=620,Rinf=260,tau=1/(2*Math.PI*40e3);
+  const a=Math.pow(fHz*tau,alpha),th=alpha*Math.PI/2;
+  const den=Math.pow(1+a*Math.cos(th),2)+Math.pow(a*Math.sin(th),2);
+  return{R:Rinf+(R0-Rinf)*(1+a*Math.cos(th))/den,X:(R0-Rinf)*a*Math.sin(th)/den};
+}
+function coleCurve(alpha){
+  const pts=[];for(let i=0;i<=80;i++){const f=1e3*Math.pow(500,i/80);pts.push({...colePoint(f,alpha),f});}
+  return pts;
+}
+function drawCole(prog=-1){
+  const c=coleCv;const w=c.clientWidth*2,h=c.clientHeight*2;
+  if(c.width!==w){c.width=w;c.height=h;}
+  const ctx=coleCtx;ctx.clearRect(0,0,w,h);
+  const pts=coleCurve(S.alpha);
+  const Rmax=650,Rmin=230,Xmax=200;
+  const X0=w*0.08,Y0=h*0.9,Wd=w*0.86,Hh=h*0.8;
+  const px=R=>X0+(R-Rmin)/(Rmax-Rmin)*Wd;
+  const py=X=>Y0-X/Xmax*Hh;
+  ctx.strokeStyle='rgba(148,178,214,.25)';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(X0,py(0));ctx.lineTo(X0+Wd,py(0));ctx.stroke();
+  ctx.beginPath();ctx.moveTo(px(Rmin+40),Y0);ctx.lineTo(px(Rmin+40),Y0-Hh);ctx.stroke();
+  ctx.fillStyle='#9FB3CE';ctx.font='20px JetBrains Mono';
+  ctx.fillText('R (Ω)',w*0.44,h-8);ctx.fillText('X',px(Rmin+40)+10,Y0-Hh+24);
+  ctx.strokeStyle='#2DD4BF';ctx.lineWidth=3;ctx.beginPath();
+  pts.forEach((p,i)=>{const x=px(p.R),y=py(p.X);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.stroke();
+  ctx.fillStyle='rgba(94,162,247,.9)';ctx.font='18px JetBrains Mono';
+  ctx.fillText('α = '+fmt(S.alpha,1),X0+10,Y0-Hh+30);
+  if(prog>=0){const p=pts[Math.min(pts.length-1,Math.floor(prog*pts.length))];
+    ctx.fillStyle='#F5B14C';ctx.beginPath();ctx.arc(px(p.R),py(p.X),9,0,7);ctx.fill();
+    ctx.fillStyle='#EAF2FB';ctx.font='19px JetBrains Mono';
+    ctx.fillText(fmt(p.f/1000,1)+' kHz',px(p.R)-30,py(p.X)-16);}
+}
+$('alphaSel').onchange=e=>{S.alpha=parseFloat(e.target.value);
+  $('biaAlpha').textContent=fmt(S.alpha,1);drawCole();
+  log('totem/totem01/esp32_2/status',`parâmetro α do modelo de Cole ajustado para ${fmt(S.alpha,1)} — curva hipotética, sem ajuste a dados experimentais`);};
+$('btnBIA').onclick=()=>{
+  if(!S.session)return toast('Inicie uma sessão primeiro.');
+  if(S.biaBusy)return;
+  S.biaBusy=true;$('biaState').textContent='varredura 1–500 kHz…';
+  $('psE2').textContent='medindo BIA';$('ndE2').classList.add('on');
+  log('totem/totem01/esp32_2/status','excitação alternada iniciada — configuração tetrapolar: eletrodos de corrente separados dos de tensão');
+  const t0=performance.now(),dur=2600;
+  (function anim(){
+    const p=Math.min(1,(performance.now()-t0)/dur);drawCole(p);
+    if(p<1)requestAnimationFrame(anim);
+    else{
+      S.biaBusy=false;$('biaState').textContent='concluída';$('psE2').textContent='idle';$('ndE2').classList.remove('on');
+      makeBlock('e2','espectro BIA · 40 frequências',640);
+      log('totem/totem01/esp32_2/samples','espectro R–X armazenado em blocos — SEM equação de composição corporal acoplada (Kyle et al., 2004)','ok');
+      const rows=[1,2,5,10,20,40,100,500].map(k=>{const{R,X}=colePoint(k*1e3,S.alpha);return`<tr><td>${k}</td><td>${fmt(R,1)}</td><td>${fmt(X,1)}</td></tr>`;}).join('');
+      $('biaTab').innerHTML='<tr><th>f (kHz)</th><th>R (Ω)</th><th>X (Ω)</th></tr>'+rows;
+      toast('Espectro de bioimpedância capturado e persistido (640 B).');
+      drawCole();
+    }
+  })();
+};
+
+/* ================= GRÁFICOS ================= */
+function bindCv(id){const c=$(id);return{c,ctx:c.getContext('2d'),buf:[]};}
+const ppgS=bindCv('cvPpg'),ecgS=bindCv('cvEcg'),rspS=bindCv('cvResp');
+const G=(x,m,s)=>Math.exp(-Math.pow(x-m,2)/(2*s*s));
+function ppgSample(t){const ph=(t*S.vit.hr/60)%1;let v=G(ph,.18,.10)+.35*G(ph,.42,.13);
+  if(S.art){v+=.15*Math.sin(t*1.1)+.1*Math.sin(t*4.3)+(Math.random()-.5)*.45;if(Math.random()<.025)v+=rnd(-.9,.9);}return v;}
+function ecgSample(t){const ph=(t*.75/1)%1;return .12*G(ph,.16,.02)-.1*G(ph,.24,.008)+G(ph,.26,.011)-.25*G(ph,.285,.009)+.28*G(ph,.45,.045);}
+function rspSample(t){return .5+.45*Math.sin(2*Math.PI*t*S.vit.rr/60);}
+function drawStrip(o,sample,color,active){
+  const c=o.c,w=c.clientWidth*2,h=c.clientHeight*2;
+  if(!w)return;if(c.width!==w){c.width=w;c.height=h;}
+  if(active){o.buf.push(sample(performance.now()/1000));while(o.buf.length>420)o.buf.shift();}
+  const ctx=o.ctx;ctx.clearRect(0,0,w,h);
+  ctx.strokeStyle='rgba(148,178,214,.08)';ctx.lineWidth=1;
+  for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(0,h*i/4);ctx.lineTo(w,h*i/4);ctx.stroke();}
+  if(o.buf.length<2)return;
+  ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();
+  o.buf.forEach((v,i)=>{const x=i/(420-1)*w,y=h*.86-Math.max(-.2,Math.min(1.15,v))*h*.68;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.stroke();
+}
+function loop(){
+  drawStrip(ppgS,ppgSample,'#2DD4BF',!!S.session);
+  drawStrip(ecgS,ecgSample,'#5EA2F7',S.session&&S.ecg);
+  drawStrip(rspS,rspSample,'#9FB3CE',!!S.session);
+  requestAnimationFrame(loop);
+}
+
+/* ================= RELÓGIO + BOOT ================= */
+setInterval(()=>{$('bClock').textContent=ts().slice(0,8);},200);
+window.addEventListener('resize',()=>drawCole());
+['tglNet','tglArt','tglECG','tglPCG','tglWear','tglFast','alphaSel','btnSession','btnPA','btnLoss','btnDup','btnSync','btnBIA','btnSpO2','btnInvalid'].forEach(()=>{});
+log('gateway/edge','broker MQTT local iniciado (OASIS MQTT v5.0) — QoS 1: confirmação de transporte ≠ gravação clínica','ok');
+log('gateway/edge','boot do gateway RPi 5: ingestão → validação de esquemas → metadados + blocos → serviço FHIR → fila remota idempotente','ok');
+log('gateway/edge','modo demonstração: nenhum valor constitui medida clínica — MAX30102/DS18B20 não são instrumentos validados','warn');
+drawCole();renderKpis();renderFhir();loop();
+
+</script>
+
+</div>
+</body>
+</html>
